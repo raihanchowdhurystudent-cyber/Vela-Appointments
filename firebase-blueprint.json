@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "Appointment": {
+      "title": "Appointment",
+      "description": "A scheduled specialist consultation booking in BDT with real-time slot conflict locking.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^VEL-[0-9]{4,8}$" },
+        "specialistId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "specialistName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specialistTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "specialistAvatar": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "category": { "type": "string", "enum": ["Healthcare", "Legal & Wealth", "Architecture", "Wellness"] },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "durationMinutes": { "type": "number" },
+        "priceBdt": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "timeSlot": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "mode": { "type": "string", "enum": ["In-Person Studio", "Encrypted Video", "Priority Phone"] },
+        "suiteName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "clientPhone": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "priority": { "type": "string", "enum": ["Standard", "Urgent"] },
+        "status": { "type": "string", "enum": ["upcoming", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid", "referenceCode", "specialistId", "specialistName",
+        "specialistTitle", "specialistAvatar", "category", "serviceId", "serviceTitle",
+        "durationMinutes", "priceBdt", "date", "timeSlot", "timezone",
+        "mode", "suiteName", "clientName", "clientEmail", "clientPhone",
+        "notes", "priority", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Publicly transparent specialist feedback and service rating.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specialistName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bookingRef": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "verifiedPurchase": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid", "authorName", "specialistName", "bookingRef",
+        "rating", "comment", "verifiedPurchase", "createdAt", "updatedAt"
+      ]
+    },
+    "PushPreference": {
+      "title": "PushPreference",
+      "description": "Private user push notification and 1-hour reminder configuration.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "remindersEnabled": { "type": "boolean" },
+        "leadMinutes": { "type": "number" },
+        "fcmToken": { "type": "string", "minLength": 0, "maxLength": 512 },
+        "platform": { "type": "string", "enum": ["web", "ios", "android"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "remindersEnabled", "leadMinutes", "fcmToken", "platform", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "User-owned specialist consultation bookings in BDT."
+    },
+    "/feedbacks/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Transparent public specialist feedback and ratings."
+    },
+    "/pushPreferences/{userId}": {
+      "schema": { "$ref": "#/entities/PushPreference" },
+      "description": "Private per-user FCM token and 1-hour reminder preferences."
+    }
+  }
+}

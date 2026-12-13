@@ -1,0 +1,210 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ccebatch32@gmail.com';
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isNonNegNum(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isTextRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidAppointmentKeys(data) {
+      let allowed = [
+        'ownerUid', 'referenceCode', 'specialistId', 'specialistName',
+        'specialistTitle', 'specialistAvatar', 'category', 'serviceId', 'serviceTitle',
+        'durationMinutes', 'priceBdt', 'date', 'timeSlot', 'timezone',
+        'mode', 'suiteName', 'clientName', 'clientEmail', 'clientPhone',
+        'notes', 'priority', 'status', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(allowed) && data.keys().hasOnly(allowed);
+    }
+
+    function isValidAppointment(data) {
+      return isValidAppointmentKeys(data)
+        && isValidId(data.ownerUid)
+        && isTextRange(data.referenceCode, 4, 24) && data.referenceCode.matches('^VEL-[0-9]{4,8}$')
+        && isValidId(data.specialistId) && data.specialistId.size() <= 80
+        && isTextRange(data.specialistName, 1, 120)
+        && isTextRange(data.specialistTitle, 1, 160)
+        && isTextRange(data.specialistAvatar, 1, 300)
+        && data.category in ['Healthcare', 'Legal & Wealth', 'Architecture', 'Wellness']
+        && isValidId(data.serviceId) && data.serviceId.size() <= 80
+        && isTextRange(data.serviceTitle, 1, 160)
+        && data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 480
+        && isNonNegNum(data.priceBdt, 5000000)
+        && isTextRange(data.date, 10, 10) && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isTextRange(data.timeSlot, 3, 20)
+        && isTextRange(data.timezone, 1, 64)
+        && data.mode in ['In-Person Studio', 'Encrypted Video', 'Priority Phone']
+        && isTextRange(data.suiteName, 1, 120)
+        && isTextRange(data.clientName, 1, 120)
+        && isTextRange(data.clientEmail, 3, 160)
+        && isTextRange(data.clientPhone, 0, 40)
+        && isTextRange(data.notes, 0, 1000)
+        && data.priority in ['Standard', 'Urgent']
+        && data.status in ['upcoming', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      let allowed = [
+        'ownerUid', 'authorName', 'specialistName', 'bookingRef',
+        'rating', 'comment', 'verifiedPurchase', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(allowed)
+        && data.keys().hasOnly(allowed)
+        && isValidId(data.ownerUid)
+        && isTextRange(data.authorName, 1, 120)
+        && isTextRange(data.specialistName, 1, 120)
+        && isTextRange(data.bookingRef, 0, 24)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && isTextRange(data.comment, 5, 800)
+        && data.verifiedPurchase is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPushPreference(data, uid) {
+      let allowed = [
+        'ownerUid', 'remindersEnabled', 'leadMinutes', 'fcmToken', 'platform', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(allowed)
+        && data.keys().hasOnly(allowed)
+        && data.ownerUid == uid && isValidId(data.ownerUid)
+        && data.remindersEnabled is bool
+        && data.leadMinutes is number && data.leadMinutes >= 5 && data.leadMinutes <= 1440
+        && isTextRange(data.fcmToken, 0, 512)
+        && data.platform in ['web', 'ios', 'android']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'upcoming'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().referenceCode == existing().referenceCode
+        && incoming().specialistId == existing().specialistId
+        && incoming().serviceId == existing().serviceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(existing().ownerUid)
+            && existing().status == 'upcoming'
+            && (
+              (incoming().status == 'upcoming'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'timeSlot', 'mode', 'notes', 'priority', 'updatedAt']))
+              ||
+              (incoming().status == 'completed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              ||
+              (incoming().status == 'cancelled'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(appointmentId);
+    }
+
+    match /feedbacks/{feedbackId} {
+      allow get: if isValidId(feedbackId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isOwner(existing().ownerUid))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && (isAdmin() || isOwner(existing().ownerUid));
+    }
+
+    match /pushPreferences/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPushPreference(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPushPreference(incoming(), userId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'remindersEnabled', 'leadMinutes', 'fcmToken', 'platform', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}
